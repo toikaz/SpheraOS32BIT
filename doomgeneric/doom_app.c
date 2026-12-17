@@ -189,23 +189,129 @@ static int map_key(int k) {
     return k;
 }
 
-/* --- 8bpp frame buffer & palette --- */
+/* --- 8bpp frame buffer & palette (DAC 16..231, preserving GUI 0..15 & 232..255) --- */
 static uint8_t frame_buf[320 * 200];
 static volatile int pal_loaded = 0;
 static volatile int doom_ready = 0;
 static volatile int doom_stopped = 0;
+static int use_playpal = 0;
+static uint8_t pal216[216][3];
+static uint8_t rgb555_lut[32768];
+
+static uint32_t rd_le32_app(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static int load_playpal216_from_wad(void) {
+    const uint8_t *wad = (const uint8_t *)0x2200000;
+    if (!((wad[0] == 'I' || wad[0] == 'P') && wad[1] == 'W' && wad[2] == 'A' && wad[3] == 'D')) {
+        return 0;
+    }
+    uint32_t numlumps = rd_le32_app(wad + 4);
+    uint32_t dirofs = rd_le32_app(wad + 8);
+    if (numlumps == 0 || numlumps > 16384 || dirofs >= 0x1800000) {
+        return 0;
+    }
+    for (uint32_t i = 0; i < numlumps; i++) {
+        const uint8_t *ent = wad + dirofs + i * 16;
+        if (ent[8] == 'P' && ent[9] == 'L' && ent[10] == 'A' && ent[11] == 'Y' &&
+            ent[12] == 'P' && ent[13] == 'A' && ent[14] == 'L' && ent[15] == 0) {
+            uint32_t fpos = rd_le32_app(ent + 0);
+            uint32_t fsz  = rd_le32_app(ent + 4);
+            if (fsz < 768 || fpos + 768 > 0x1800000) return 0;
+            const uint8_t *pal = wad + fpos;
+
+            /* Pick best 216 distinct colors from 256-entry PLAYPAL via greedy farthest-point */
+            uint8_t picked[256];
+            for (int c = 0; c < 256; c++) picked[c] = 0;
+            /* Always keep index 0 (black) */
+            picked[0] = 1;
+            pal216[0][0] = pal[0];
+            pal216[0][1] = pal[1];
+            pal216[0][2] = pal[2];
+            for (int k = 1; k < 216; k++) {
+                int best_c = -1;
+                int best_min_d = -1;
+                for (int c = 0; c < 256; c++) {
+                    if (picked[c]) continue;
+                    int r = (int)pal[c * 3 + 0];
+                    int g = (int)pal[c * 3 + 1];
+                    int b = (int)pal[c * 3 + 2];
+                    int min_d = 0x7FFFFFFF;
+                    for (int j = 0; j < k; j++) {
+                        int dr = r - (int)pal216[j][0];
+                        int dg = g - (int)pal216[j][1];
+                        int db = b - (int)pal216[j][2];
+                        int d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+                        if (d < min_d) min_d = d;
+                    }
+                    if (min_d > best_min_d) {
+                        best_min_d = min_d;
+                        best_c = c;
+                    }
+                }
+                if (best_c < 0) best_c = k;
+                picked[best_c] = 1;
+                pal216[k][0] = pal[best_c * 3 + 0];
+                pal216[k][1] = pal[best_c * 3 + 1];
+                pal216[k][2] = pal[best_c * 3 + 2];
+            }
+
+            /* Program VGA DAC 16..231 (keeps 0..15 GUI + 232..255 macOS theme intact) */
+            outb(0x3C8, 16);
+            for (int k = 0; k < 216; k++) {
+                outb(0x3C9, (uint8_t)(pal216[k][0] >> 2));
+                outb(0x3C9, (uint8_t)(pal216[k][1] >> 2));
+                outb(0x3C9, (uint8_t)(pal216[k][2] >> 2));
+            }
+
+            /* Build fast RGB555 -> DAC index (16..231) LUT */
+            for (int ri = 0; ri < 32; ri++) {
+                int r = (ri << 3) | (ri >> 2);
+                for (int gi = 0; gi < 32; gi++) {
+                    int g = (gi << 3) | (gi >> 2);
+                    for (int bi = 0; bi < 32; bi++) {
+                        int b = (bi << 3) | (bi >> 2);
+                        int best_k = 0;
+                        int best_d = 0x7FFFFFFF;
+                        for (int k = 0; k < 216; k++) {
+                            int dr = r - (int)pal216[k][0];
+                            int dg = g - (int)pal216[k][1];
+                            int db = b - (int)pal216[k][2];
+                            int d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+                            if (d < best_d) {
+                                best_d = d;
+                                best_k = k;
+                                if (d == 0) break;
+                            }
+                        }
+                        rgb555_lut[(ri << 10) | (gi << 5) | bi] = (uint8_t)(16 + best_k);
+                    }
+                }
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
 
 static void load_pal_once(void) {
     if (pal_loaded) return;
     pal_loaded = 1;
-    /* Program 6x6x6 RGB cube into VGA DAC 16..231 (keeps 0..15 GUI colors intact) */
+    if (load_playpal216_from_wad()) {
+        use_playpal = 1;
+        return;
+    }
+    /* Fallback: 6x6x6 RGB cube into VGA DAC 16..231 */
+    use_playpal = 0;
     outb(0x3C8, 16);
     for (int r = 0; r < 6; r++) {
         for (int g = 0; g < 6; g++) {
             for (int b = 0; b < 6; b++) {
-                outb(0x3C9, (uint8_t)(r * 12));
-                outb(0x3C9, (uint8_t)(g * 12));
-                outb(0x3C9, (uint8_t)(b * 12));
+                outb(0x3C9, (uint8_t)((r * 63) / 5));
+                outb(0x3C9, (uint8_t)((g * 63) / 5));
+                outb(0x3C9, (uint8_t)((b * 63) / 5));
             }
         }
     }
@@ -219,12 +325,20 @@ void DG_Init(void) {
 void DG_DrawFrame(void) {
     load_pal_once();
     if (!DG_ScreenBuffer) return;
-    for (int i = 0; i < 320 * 200; i++) {
-        uint32_t px = DG_ScreenBuffer[i];
-        uint8_t r = (px >> 16) & 0xFF;
-        uint8_t g = (px >> 8) & 0xFF;
-        uint8_t b = px & 0xFF;
-        frame_buf[i] = (uint8_t)(16 + (r * 5 / 255) * 36 + (g * 5 / 255) * 6 + (b * 5 / 255));
+    if (use_playpal) {
+        for (int i = 0; i < 320 * 200; i++) {
+            uint32_t px = DG_ScreenBuffer[i];
+            uint32_t idx = ((px >> 9) & 0x7C00U) | ((px >> 6) & 0x03E0U) | ((px >> 3) & 0x001FU);
+            frame_buf[i] = rgb555_lut[idx];
+        }
+    } else {
+        for (int i = 0; i < 320 * 200; i++) {
+            uint32_t px = DG_ScreenBuffer[i];
+            uint8_t r = (px >> 16) & 0xFF;
+            uint8_t g = (px >> 8) & 0xFF;
+            uint8_t b = px & 0xFF;
+            frame_buf[i] = (uint8_t)(16 + ((r * 5 + 127) / 255) * 36 + ((g * 5 + 127) / 255) * 6 + ((b * 5 + 127) / 255));
+        }
     }
 }
 
