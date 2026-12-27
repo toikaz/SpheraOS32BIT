@@ -1,0 +1,5 @@
+// LIBS/CFG.SOL — помощник для редактирования конфигов
+fn set_bar_top() {
+    file.replace_line("SPWM.CFG", 3, "bar=top")
+    io.println("SPWM.CFG: bar=top")
+}

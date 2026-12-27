@@ -1,0 +1,143 @@
+// CALCDEMO.SOL — живой клавиатурный калькулятор (Solis v1.2, SPWM)
+// Клавиши: 0-9 ввод, + - * / операция, = или Enter расчёт, C сброс, Esc выход
+fn draw_ui() {
+    gui.window(0, 0, 320, 200)
+    gui.rect(20, 12, 280, 34, 8)
+    gui.rect(22, 14, 276, 30, 15)
+
+    gui.rect(20,  58, 62, 26, 7)
+    gui.text(48,  67, "7", 0)
+    gui.rect(92,  58, 62, 26, 7)
+    gui.text(120, 67, "8", 0)
+    gui.rect(164, 58, 62, 26, 7)
+    gui.text(192, 67, "9", 0)
+    gui.rect(236, 58, 64, 26, 1)
+    gui.text(265, 67, "/", 15)
+
+    gui.rect(20,  90, 62, 26, 7)
+    gui.text(48,  99, "4", 0)
+    gui.rect(92,  90, 62, 26, 7)
+    gui.text(120, 99, "5", 0)
+    gui.rect(164, 90, 62, 26, 7)
+    gui.text(192, 99, "6", 0)
+    gui.rect(236, 90, 64, 26, 1)
+    gui.text(265, 99, "*", 15)
+
+    gui.rect(20,  122, 62, 26, 7)
+    gui.text(48,  131, "1", 0)
+    gui.rect(92,  122, 62, 26, 7)
+    gui.text(120, 131, "2", 0)
+    gui.rect(164, 122, 62, 26, 7)
+    gui.text(192, 131, "3", 0)
+    gui.rect(236, 122, 64, 26, 1)
+    gui.text(265, 131, "-", 15)
+
+    gui.rect(20,  154, 62, 26, 4)
+    gui.text(48,  163, "C", 15)
+    gui.rect(92,  154, 62, 26, 7)
+    gui.text(120, 163, "0", 0)
+    gui.rect(164, 154, 62, 26, 2)
+    gui.text(192, 163, "=", 15)
+    gui.rect(236, 154, 64, 26, 1)
+    gui.text(265, 163, "+", 15)
+}
+
+fn show_val() {
+    gui.rect(22, 14, 276, 30, 15)
+    gui.text_num(32, 25, cur, 0)
+}
+
+fn main() {
+    call draw_ui
+    var cur = 0
+    var acc = 0
+    var op = 0
+    var run = 1
+    var k = 0
+    var d = 0
+    call show_val
+
+    while (run == 1) {
+        k = gui.poll_key()
+        if (k == 27) {
+            run = 0
+        }
+        if (k == 99) {
+            cur = 0
+            acc = 0
+            op = 0
+            call show_val
+        }
+        if (k == 67) {
+            cur = 0
+            acc = 0
+            op = 0
+            call show_val
+        }
+        if (k == 43) {
+            acc = cur
+            cur = 0
+            op = 1
+            call show_val
+        }
+        if (k == 45) {
+            acc = cur
+            cur = 0
+            op = 2
+            call show_val
+        }
+        if (k == 42) {
+            acc = cur
+            cur = 0
+            op = 3
+            call show_val
+        }
+        if (k == 47) {
+            acc = cur
+            cur = 0
+            op = 4
+            call show_val
+        }
+        if (k == 61) {
+            if (op == 1) {
+                cur = acc + cur
+            }
+            if (op == 2) {
+                cur = acc - cur
+            }
+            if (op == 3) {
+                cur = acc * cur
+            }
+            if (op == 4) {
+                cur = acc / cur
+            }
+            op = 0
+            call show_val
+        }
+        if (k == 13) {
+            if (op == 1) {
+                cur = acc + cur
+            }
+            if (op == 2) {
+                cur = acc - cur
+            }
+            if (op == 3) {
+                cur = acc * cur
+            }
+            if (op == 4) {
+                cur = acc / cur
+            }
+            op = 0
+            call show_val
+        }
+        if (k > 47) {
+            if (k < 58) {
+                d = k - 48
+                cur = cur * 10
+                cur = cur + d
+                call show_val
+            }
+        }
+    }
+    gui.video(0)
+}

@@ -1,0 +1,8 @@
+// LIBS/MATH.SOL — пример пользовательской математической библиотеки
+fn show_demo() {
+    var a = 20
+    var b = 22
+    var sum = a + b
+    io.print("20 + 22 = ")
+    io.print_num(sum)
+}

@@ -1,0 +1,6 @@
+// UI.SOL — библиотека GUI для Solis v1.0.8 (нативные окна SPWM 320x200)
+fn draw_card() {
+    gui.window(0, 0, 320, 200)
+    gui.rect(20, 20, 280, 32, 1)
+    gui.rect(20, 66, 280, 114, 15)
+}

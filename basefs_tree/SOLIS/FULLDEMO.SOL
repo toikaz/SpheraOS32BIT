@@ -1,0 +1,19 @@
+// Полный релизный тест Solis v1.0: import + выражения + if + repeat + call
+import "MATH.SOL"
+
+fn main() {
+    io.cls()
+    io.println("=== Solis v1.0 Release ===")
+    call show_demo
+
+    var x = 10
+    x = x * 3
+    if (x == 30) {
+        io.println("if (x == 30): OK")
+    }
+
+    repeat 3 {
+        io.println("repeat tick")
+    }
+    io.wait_key()
+}

@@ -1,0 +1,8 @@
+// GUI демо с подключённой пользовательской библиотекой
+import "UI.SOL"
+
+fn main() {
+    call draw_card
+    io.sleep(2500)
+    gui.video(0)
+}

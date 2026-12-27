@@ -1,0 +1,6 @@
+// Пример замены строки через библиотеку
+import "CFG.SOL"
+
+fn main() {
+    call set_bar_top
+}
